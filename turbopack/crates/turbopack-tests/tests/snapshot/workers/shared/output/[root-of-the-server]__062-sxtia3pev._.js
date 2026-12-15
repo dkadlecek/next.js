@@ -112,6 +112,8 @@ var __TURBOPACK__import$2e$meta__ = {
 };
 const url = new URL('./worker.js', __TURBOPACK__import$2e$meta__.url);
 __turbopack_context__.r("[project]/turbopack/crates/turbopack-tests/tests/snapshot/workers/shared/input/worker.js [test] (ecmascript, worker loader)")(__turbopack_context__.r("[turbopack-ecmascript]/worker/browser/createWorker.ts [test] (ecmascript)")["default"], SharedWorker);
+// The same through the global object
+__turbopack_context__.r("[project]/turbopack/crates/turbopack-tests/tests/snapshot/workers/shared/input/global-this-worker.js [test] (ecmascript, worker loader)")(__turbopack_context__.r("[turbopack-ecmascript]/worker/browser/createWorker.ts [test] (ecmascript)")["default"], globalThis.SharedWorker);
 })]);
 
 //# sourceMappingURL=%5Broot-of-the-server%5D__062-sxtia3pev._.js.map
