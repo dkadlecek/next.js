@@ -98,6 +98,11 @@ There are two tiers:
   `@force-gate !deploy || vercel` to skip only other platforms, `!vercel` to
   skip only Vercel.
 
+  The static condition `onMiss` represents support for per-output cache-miss
+  scheduling. Use `vercel && onMiss` for Vercel-specific expectations. It
+  currently returns `true` unconditionally; rollout detection will be wired
+  separately.
+
 - **lazy** — a predicate over the fixture's _resolved_ `next.config`
   (`cacheComponents`, `ppr`, `prefetchInlining`, `output`, …), read the first
   time a gate asks for it.
