@@ -151,24 +151,25 @@ impl EsmBindings {
                     ast_path,
                     ..
                 } = binding;
-                let no_side_effects =
-                    if let (ReferencedAsset::Some(module), Some(export)) = (&imported_module, export) {
-                        match purity_cache.entry((export.clone(), namespace_member.clone())) {
-                            std::collections::hash_map::Entry::Vacant(entry) => {
-                                let pure = *is_export_no_side_effects(
-                                    **module,
-                                    export.clone(),
-                                    namespace_member.clone(),
-                                )
-                                .await?;
-                                entry.insert(pure);
-                                pure
-                            }
-                            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                let no_side_effects = if let (ReferencedAsset::Some(module), Some(export)) =
+                    (&imported_module, export)
+                {
+                    match purity_cache.entry((export.clone(), namespace_member.clone())) {
+                        std::collections::hash_map::Entry::Vacant(entry) => {
+                            let pure = *is_export_no_side_effects(
+                                **module,
+                                export.clone(),
+                                namespace_member.clone(),
+                            )
+                            .await?;
+                            entry.insert(pure);
+                            pure
                         }
-                    } else {
-                        false
-                    };
+                        std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                    }
+                } else {
+                    false
+                };
                 has_no_side_effects |= no_side_effects;
                 let imported_ident = match &imported_module {
                     ReferencedAsset::None => ImportedIdent::None,
@@ -266,8 +267,18 @@ impl EsmBindings {
                             let is_invocation_of = |path| {
                                 let kind = trie.get(path);
                                 (
-                                    matches!(kind, Some(swc_core::ecma::visit::AstParentKind::Callee(CalleeField::Expr))),
-                                    matches!(kind, Some(swc_core::ecma::visit::AstParentKind::TaggedTpl(TaggedTplField::Tag))),
+                                    matches!(
+                                        kind,
+                                        Some(swc_core::ecma::visit::AstParentKind::Callee(
+                                            CalleeField::Expr
+                                        ))
+                                    ),
+                                    matches!(
+                                        kind,
+                                        Some(swc_core::ecma::visit::AstParentKind::TaggedTpl(
+                                            TaggedTplField::Tag
+                                        ))
+                                    ),
                                 )
                             };
                             // Classify the enclosing use while replacing only the imported base.
@@ -276,7 +287,9 @@ impl EsmBindings {
                                 usage_path = walk_up_through(
                                     trie,
                                     usage_path,
-                                    swc_core::ecma::visit::AstParentKind::MemberExpr(MemberExprField::Obj),
+                                    swc_core::ecma::visit::AstParentKind::MemberExpr(
+                                        MemberExprField::Obj,
+                                    ),
                                     swc_core::ecma::visit::AstParentKind::Expr(ExprField::Member),
                                 );
                             }
@@ -284,7 +297,9 @@ impl EsmBindings {
                                 let next = walk_up_through(
                                     trie,
                                     usage_path,
-                                    swc_core::ecma::visit::AstParentKind::ParenExpr(ParenExprField::Expr),
+                                    swc_core::ecma::visit::AstParentKind::ParenExpr(
+                                        ParenExprField::Expr,
+                                    ),
                                     swc_core::ecma::visit::AstParentKind::Expr(ExprField::Paren),
                                 );
                                 if next == usage_path {
@@ -295,7 +310,9 @@ impl EsmBindings {
                             let (is_call, is_tag) = is_invocation_of(usage_path);
                             let in_var_initializer = matches!(
                                 trie.get(usage_path),
-                                Some(swc_core::ecma::visit::AstParentKind::VarDeclarator(VarDeclaratorField::Init))
+                                Some(swc_core::ecma::visit::AstParentKind::VarDeclarator(
+                                    VarDeclaratorField::Init
+                                ))
                             );
                             let generated_comments = generated_comments.clone();
 
@@ -305,7 +322,8 @@ impl EsmBindings {
                                 ast_path,
                                 visit_mut_expr,
                                 |expr: &mut Expr| {
-                                    if no_side_effects && (is_call || is_tag || in_var_initializer) {
+                                    if no_side_effects && (is_call || is_tag || in_var_initializer)
+                                    {
                                         generated_comments.add_leading(
                                             expr.span().lo,
                                             Comment {
@@ -321,7 +339,8 @@ impl EsmBindings {
                                     }
                                     match &imported_ident {
                                         ImportedIdent::Module(imported_ident) => {
-                                            *expr = imported_ident.as_expr(expr.span(), in_invocation);
+                                            *expr =
+                                                imported_ident.as_expr(expr.span(), in_invocation);
                                         }
                                         ImportedIdent::None => {
                                             *expr = *Expr::undefined(expr.span());
