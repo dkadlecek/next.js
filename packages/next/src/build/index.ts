@@ -22,7 +22,7 @@ import { bold, yellow } from '../lib/picocolors'
 import { makeRe } from 'next/dist/compiled/picomatch'
 import { existsSync, promises as fs } from 'fs'
 import os from 'os'
-import { Worker } from '../lib/worker/index'
+import { Worker, type WorkerKillBudget } from '../lib/worker/index'
 import { defaultConfig, getNextConfigRuntime } from '../server/config-shared'
 import devalue from 'next/dist/compiled/devalue'
 import findUp from 'next/dist/compiled/find-up'
@@ -196,6 +196,12 @@ import { isStaticMetadataFile } from '../lib/metadata/is-metadata-route'
 import { createClientRouterFilter } from '../lib/create-client-router-filter'
 import { startTypeChecking } from './type-check'
 import { waitWhileUnderMemoryPressure } from '../lib/memory/pressure'
+import {
+  createWorkerKillBudget,
+  getStaticWorkerMemoryOptions,
+  isStaticWorkerKillRecoveryEnabled,
+  recoverMemoryAfterWorkerKill,
+} from './static-worker-memory'
 import { removeStaleDevTypes } from '../lib/typescript/remove-stale-dev-types'
 import { generateInterceptionRoutesRewrites } from '../lib/generate-interception-routes-rewrites'
 
@@ -1188,10 +1194,35 @@ export function createStaticWorker(
       run: () => void
       clear: () => void
     }
+    /**
+     * Settles once Turbopack has released its memory (see
+     * `recoverMemoryAfterWorkerKill`). Defaults to already settled.
+     */
+    pendingShutdown?: Promise<unknown>
+    /**
+     * How many worker kills may still be recovered from. Share one between
+     * the static workers of a build. Defaults to a new budget.
+     */
+    workerKillBudget?: WorkerKillBudget
   }
 ): StaticWorker {
-  const { numberOfWorkers, debuggerPortOffset, progress } = options
-  return new Worker(staticWorkerPath, {
+  const {
+    numberOfWorkers,
+    debuggerPortOffset,
+    progress,
+    pendingShutdown = Promise.resolve(),
+    workerKillBudget = createWorkerKillBudget(),
+  } = options
+  const memoryOptions = getStaticWorkerMemoryOptions({
+    enabled: isStaticWorkerKillRecoveryEnabled(config.experimental),
+    recover: () =>
+      recoverMemoryAfterWorkerKill({
+        pendingShutdown,
+        notifyAll: (notification) => worker.notifyAll(notification),
+      }),
+    budget: workerKillBudget,
+  })
+  const worker = new Worker(staticWorkerPath, {
     workerName: 'Next.js static worker',
     maxWorkers: numberOfWorkers,
     onActivity: () => {
@@ -1206,6 +1237,7 @@ export function createStaticWorker(
     isolatedMemory: true,
     enableWorkerThreads: config.experimental.workerThreads,
     exposedMethods: staticWorkerExposedMethods,
+    workerKillRecovery: memoryOptions.workerKillRecovery,
     ...(config.experimental.staticGenerationAdaptive
       ? {
           // Pin each adaptive scheduler slot to one worker, so a slot's
@@ -1218,6 +1250,7 @@ export function createStaticWorker(
       : undefined),
     forkOptions: {
       env: {
+        ...memoryOptions.env,
         ...(process.env.NEXT_CPU_PROF
           ? {
               NEXT_CPU_PROF: '1',
@@ -1237,6 +1270,7 @@ export function createStaticWorker(
       },
     },
   }) as StaticWorker
+  return worker
 }
 
 async function writeFullyStaticExport(
@@ -1246,7 +1280,11 @@ async function writeFullyStaticExport(
   configOutDir: string,
   nextBuildSpan: Span,
   appDirOnly: boolean,
-  bundler: Bundler
+  bundler: Bundler,
+  memoryRecovery: {
+    pendingShutdown: Promise<unknown>
+    workerKillBudget: WorkerKillBudget
+  }
   // TODO: Reusing the worker seems to break finding if it's `.html` or a JS page.
   // Because writeFullyStaticExport is called after `exportApp` has been called before
   // worker: StaticWorker | undefined
@@ -1265,6 +1303,7 @@ async function writeFullyStaticExport(
       numWorkers: getNumberOfWorkers(config),
       appDirOnly,
       bundler,
+      ...memoryRecovery,
     },
     nextBuildSpan
     // worker
@@ -2132,6 +2171,9 @@ export default async function build(
       })
 
       let shutdownPromise = Promise.resolve()
+      // Static workers killed (possibly by the OOM killer) during this build
+      // share one recovery budget, across all static worker pools.
+      const workerKillBudget = createWorkerKillBudget()
       // Turbopack keeps shutting down (e.g. persisting its cache) while the
       // build moves on. When memory is tight, hold off starting the next
       // memory-hungry step until it has released its memory. A no-op for
@@ -2624,6 +2666,8 @@ export default async function build(
         // Port offset 0: export-page workers get the first debugger port after
         // the parent process (base + 1 + 0).
         debuggerPortOffset: 0,
+        pendingShutdown: shutdownPromise,
+        workerKillBudget,
       })
 
       const analysisBegin = process.hrtime()
@@ -5159,7 +5203,8 @@ export default async function build(
               configOutDir,
               nextBuildSpan,
               appDirOnly,
-              bundler
+              bundler,
+              { pendingShutdown: shutdownPromise, workerKillBudget }
               // staticWorker
             )
           })

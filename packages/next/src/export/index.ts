@@ -94,6 +94,7 @@ import {
   type StaticGenerationPhase,
 } from './static-generation-profile'
 import { startMemoryPressureMonitor } from '../lib/memory/pressure'
+import { isStaticWorkerKillRecoveryEnabled } from '../build/static-worker-memory'
 
 export class ExportError extends Error {
   code = 'NEXT_EXPORT_ERROR'
@@ -876,6 +877,13 @@ async function exportAppImpl(
           recordPageTraces(result.results)
           return result
         },
+        // Free up memory after a worker was killed, possibly for running out
+        // of it (see `createStaticWorker`).
+        onWorkerKilled: isStaticWorkerKillRecoveryEnabled(
+          nextConfig.experimental
+        )
+          ? () => worker.recoverFromWorkerKill()
+          : undefined,
         log: (message) => Log.warn(message),
       })
     }
@@ -973,6 +981,8 @@ async function exportAppImpl(
         debuggerPortOffset: 0,
         numberOfWorkers: options.numWorkers,
         progress,
+        pendingShutdown: options.pendingShutdown,
+        workerKillBudget: options.workerKillBudget,
       })
     }
 
