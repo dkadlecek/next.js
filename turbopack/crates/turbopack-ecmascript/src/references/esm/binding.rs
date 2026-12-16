@@ -11,7 +11,10 @@ use swc_core::{
         ast::{Expr, KeyValueProp, Prop, PropName, SimpleAssignTarget},
         visit::{
             AstParentKind,
-            fields::{CalleeField, ExprField, MemberExprField, ParenExprField, PropField, TaggedTplField, VarDeclaratorField},
+            fields::{
+                CalleeField, ExprField, MemberExprField, ParenExprField, PropField, TaggedTplField,
+                VarDeclaratorField,
+            },
         },
     },
 };
