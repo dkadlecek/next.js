@@ -2882,7 +2882,7 @@ describe('WorkerPool', () => {
         jest.advanceTimersByTime(1500)
       }
 
-      const err = await promise
+      const err = (await promise) as WorkerExitError
       expect(err).toBeInstanceOf(WorkerExitError)
       expect(err.signal).toBe('SIGKILL')
       expect(err.killedByPool).toBe(true)
@@ -2920,7 +2920,7 @@ describe('WorkerPool', () => {
         signal: 'SIGKILL',
         methods: ['a'],
       })
-      const err = await killedCall
+      const err = (await killedCall) as WorkerExitError
       expect(err).toBeInstanceOf(WorkerExitError)
       expect(err.killedByPool).toBe(false)
 
@@ -2990,7 +2990,7 @@ describe('WorkerPool', () => {
       replyReady(proc)
       proc.emit('exit', null, 'SIGKILL')
 
-      const err = await promise
+      const err = (await promise) as WorkerExitError
       expect(err).toBeInstanceOf(WorkerExitError)
       expect(err.signal).toBe('SIGKILL')
       expect(err.killedByPool).toBe(false)

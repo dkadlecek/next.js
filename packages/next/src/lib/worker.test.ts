@@ -1216,7 +1216,7 @@ describe('lib/worker recovery from killed workers', () => {
       return killed()
     }
 
-    const error = await worker.compute().catch((err: Error) => err)
+    const error = (await worker.compute().catch((err: Error) => err)) as Error
     expect(error.message).toBe(
       'Test worker exited with code: null and signal: SIGKILL. It was killed from outside the build, possibly for running out of memory, and kept getting killed after retrying.'
     )
@@ -1310,7 +1310,7 @@ describe('lib/worker recovery from killed workers', () => {
       dispatched = true
       return Promise.resolve('ok')
     }
-    const error = await worker.stateful().catch((err: Error) => err)
+    const error = (await worker.stateful().catch((err: Error) => err)) as Error
     expect(error).toBeInstanceOf(WorkerExitErrorMock)
     expect(error.message).toContain('kept getting killed after retrying')
     expect(dispatched).toBe(false)

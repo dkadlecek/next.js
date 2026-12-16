@@ -186,6 +186,8 @@ Workers inherit the parent's flags the way Node.js passes them to a child: the p
 | `setOnActivityAbort(cb)`  | `void`                              | Replace the activity-abort callback                                                                                                                      |
 | `recoverFromWorkerKill()` | `Promise<boolean>`                  | Wait for the `workerKillRecovery` recovery, for callers that retry killed work themselves; `false` without one or once its budget is used up             |
 
+<!-- alex disable kill killed killer rejects -->
+
 ### Recovering from killed workers
 
 A `WorkerExitError` has `killedByPool: true` when the pool killed the worker itself (a worker that hangs while booting). `isExternalWorkerKill(error)` is true for any other SIGKILL exit. That is often the kernel's OOM killer, but an administrator's SIGKILL looks the same, so this is a heuristic.
@@ -193,5 +195,7 @@ A `WorkerExitError` has `killedByPool: true` when the pool killed the worker its
 With `workerKillRecovery`, each such kill takes one from `budget.remaining` (pass one budget object to several `Worker`s to share it), calls `onRecover(methods)` with what the worker was running (nothing while booting or idle), and starts `recover()`, or joins the one already running. The pool's `onExternalKill` hook runs synchronously on the exit, before the killed worker's calls are rejected, and until the recovery settles the pool holds back its queued and new calls and spawns no workers for them, so they don't start new work into the same memory peak; calls already running on other workers continue. A failed call of a recoverable method is then retried, up to `maxRetriesPerCall` times. When the recovery rejects, those calls fail with its error. Once a kill finds the budget used up, it's marked `exhausted`: queued calls are rejected (`rejectQueued`), and no call is dispatched anymore on any `Worker` sharing the budget, even one that isn't recoverable (its caller sees the error), and calls still running fail when they finish, with a `WorkerExitError` that says the worker was killed from outside the build and kept getting killed.
 
 On Linux, a child process worker started with `__NEXT_WORKER_OOM_SCORE_ADJ` (an integer from 1 to 1000) in its environment writes it to `/proc/self/oom_score_adj` (see `oom-score.ts`), which biases the OOM killer toward it. Raising the value needs no privileges; a failed write is ignored. Only the pool that passes it in `forkOptions.env` opts in: it's never inherited from the parent's environment, and the worker removes it from its own environment. Processes the worker spawns still inherit the raised `oom_score_adj` itself. Whether the bias protects another process depends on that process's own `oom_score_adj` and on the cgroup's `memory.oom.group`.
+
+<!-- alex enable kill killed killer rejects -->
 
 The Worker class registers a `process.on('exit')` handler that calls `shutdownNow()` to clean up workers when the parent exits. This handler is removed on `shutdown()`/`shutdownNow()` to prevent listener leaks. Internally, `shutdown()` calls `pool.shutdown()` and `shutdownNow()` calls `pool.shutdownNow()`.
