@@ -13,10 +13,12 @@ import { parseStack } from '../../server/lib/parse-stack'
 import { isConsoleError } from '../shared/console-error'
 import type { CacheIndicatorState } from './cache-indicator'
 import {
+  isReactIncompleteSpan,
   MAX_LIVE_COMPLETED_REQUEST_INSIGHTS,
   MAX_REQUEST_INSIGHT_SPANS,
   type RequestInsight,
   type RequestInsightDelta,
+  type RequestInsightSpan,
   type RequestInsightWindowDelta,
   type RequestInsightsSnapshot,
 } from '../shared/request-insights'
@@ -146,6 +148,19 @@ function isValidOffset(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0
 }
 
+function fitsSpanWindow(
+  length: number,
+  completedAt: RequestInsight['completedAt'],
+  lastSpan?: RequestInsightSpan
+): boolean {
+  return (
+    length <= MAX_REQUEST_INSIGHT_SPANS ||
+    (length === MAX_REQUEST_INSIGHT_SPANS + 1 &&
+      Number.isFinite(completedAt) &&
+      isReactIncompleteSpan(lastSpan))
+  )
+}
+
 export function isValidRequestInsightsSnapshot(
   snapshot: { requests: LiveRequestInsight[] },
   requireWindow = false
@@ -163,7 +178,11 @@ export function isValidRequestInsightsSnapshot(
           ? !requireWindow && !('spanWindowStart' in request)
           : isValidOffset(request.spanWindowStart) &&
             isValidOffset(request.spanWindowStart + request.spans.length) &&
-            request.spans.length <= MAX_REQUEST_INSIGHT_SPANS)
+            fitsSpanWindow(
+              request.spans.length,
+              request.completedAt,
+              request.spans.at(-1)
+            ))
     )
   )
 }
@@ -195,7 +214,7 @@ export function updateRequestInsights(
       !isValidOffset(fetchOffset + update.fetches.length) ||
       (window !== undefined &&
         (spanOffset + update.spans.length - windowStart >
-          MAX_REQUEST_INSIGHT_SPANS ||
+          MAX_REQUEST_INSIGHT_SPANS + 1 ||
           ('reset' in window &&
             (window.reset !== true ||
               spanOffset !== windowStart ||
@@ -256,8 +275,12 @@ export function updateRequestInsights(
         ? spans.slice(windowStart - previousStart)
         : spans
     if (
-      keptSpans.length + addedSpans.length > MAX_REQUEST_INSIGHT_SPANS &&
-      window
+      window &&
+      !fitsSpanWindow(
+        keptSpans.length + addedSpans.length,
+        previous?.completedAt ?? update.completedAt,
+        addedSpans.length ? addedSpans.at(-1) : keptSpans.at(-1)
+      )
     )
       return null
     const { reset: _reset, ...request } = metadata as typeof metadata & {
