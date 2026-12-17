@@ -3434,6 +3434,7 @@ pub mod tests {
                     |cycle| {
                         cycles.push(
                             cycle
+                                .modules
                                 .iter()
                                 .map(|n| module_to_name.get(*n).unwrap().clone())
                                 .collect::<Vec<_>>(),
