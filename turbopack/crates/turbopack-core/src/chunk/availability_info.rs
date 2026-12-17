@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use bincode::{Decode, Encode};
 use bitfield::bitfield;
 use turbo_rcstr::RcStr;
@@ -57,6 +57,19 @@ impl AvailabilityInfo {
         // Intern the key here, in the caller, so the availability tasks are keyed by id. See
         // `AvailableChunkGroups::new`.
         let chunk_group = ChunkGroupId::new(chunk_group).await?;
+        // Interning doesn't need a graph, so check that the chunk group is one of this graph's.
+        // The keyed read only depends on this chunk group's membership, not on its index.
+        if !module_graph
+            .chunk_group_info()
+            .chunk_group_ids_in_graph()
+            .contains_key(&chunk_group)
+            .await?
+        {
+            bail!(
+                "chunk group {} is not part of the module graph",
+                chunk_group.debug_str().await?
+            );
+        }
         Ok(Self {
             flags: self.flags,
             available_chunk_groups: Some(
